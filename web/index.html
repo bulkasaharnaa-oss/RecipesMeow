@@ -1,0 +1,524 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<link rel="icon" href="https://em-content.zobj.net/source/apple/391/shortcake_1f370.png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>я хз рецепты</title>
+<style>
+:root {
+  --bg:#fffaf6; --pink:#f5dce3; --rose:#c98298;
+  --lav:#e9e3f5; --ink:#554b50; --muted:#91848a;
+}
+* { box-sizing:border-box }
+body {
+  margin:0; background:var(--bg); color:var(--ink);
+  font:15px/1.5 system-ui,sans-serif;
+}
+header {
+  padding:28px 6%;
+  background:linear-gradient(120deg,#f8e6e9,#eee8f8);
+  display:flex; align-items:center; justify-content:space-between;
+}
+h1 { margin:0; font-size:32px }
+header p { color:var(--muted) }
+.cat { font-size:58px }
+main { max-width:1100px; margin:28px auto; padding:0 18px }
+.toolbar,.panel,.recipe {
+  background:white; border:1px solid #f0e7e5;
+  border-radius:18px; padding:18px;
+  box-shadow:0 5px 20px #69515a0a;
+}
+.toolbar {
+  display:flex; flex-wrap:wrap; gap:10px;
+  align-items:center; margin-bottom:18px;
+}
+input,textarea,select {
+  width:100%; padding:11px 12px;
+  border:1px solid #eadfe2; border-radius:11px;
+  background:#fffdfc; color:var(--ink); font:inherit;
+}
+.toolbar input { width:auto; flex:1; min-width:160px }
+.toolbar select { width:auto; min-width:170px }
+button {
+  border:0; border-radius:11px; padding:10px 15px;
+  background:var(--pink); color:#674d57;
+  font:inherit; cursor:pointer;
+}
+button.primary { background:var(--rose); color:white }
+button.soft { background:var(--lav) }
+button.danger { background:#f8e6e2; color:#995b5b }
+button:hover { filter:brightness(.97) }
+.grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(245px,1fr));
+  gap:15px;
+}
+.recipe h3 { margin:0 0 6px; font-size:19px }
+.recipe p { color:var(--muted); white-space:pre-wrap }
+.meta { font-size:13px; color:var(--muted); margin:8px 0 12px }
+.actions { display:flex; flex-wrap:wrap; gap:7px }
+.actions button { font-size:13px; padding:8px 10px }
+.panel { margin-top:20px }
+.panel h2 { margin:0 0 12px; font-size:20px }
+.formgrid {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+}
+.formgrid .wide { grid-column:1/-1 }
+.rating-field { display:flex; flex-direction:column; gap:5px }
+.rating-field label { font-weight:600 }
+.stars { display:flex; gap:5px }
+.stars .star {
+  padding:0 3px; background:transparent;
+  color:#d9cbd0; font-size:30px;
+}
+.stars .star.active { color:#e6ad68 }
+.rating-field small { color:var(--muted) }
+.status { font-size:13px; color:var(--muted); margin-left:auto }
+.empty { padding:35px; text-align:center; color:var(--muted) }
+.hidden { display:none!important }
+.list { padding-left:20px }
+.list li { margin:7px 0 }
+#notice {
+  position:fixed; bottom:18px; left:50%;
+  transform:translateX(-50%);
+  background:#5f5359; color:white;
+  padding:10px 17px; border-radius:12px;
+  display:none; max-width:90%;
+}
+@media(max-width:600px) {
+  header { padding:22px 18px }
+  .cat { font-size:43px }
+  .formgrid { grid-template-columns:1fr }
+  .formgrid .wide { grid-column:auto }
+  .toolbar select { width:100% }
+}
+</style>
+</head>
+
+<body>
+<header>
+  <div>
+    <h1>Любимые рецептики 🐾</h1>
+    <p>Коллекция вкусных идей мяу</p>
+  </div>
+  <div class="cat">🐈</div>
+</header>
+
+<main>
+  <div class="toolbar">
+    <input id="search" placeholder="Найти рецепт...">
+    <select id="category">
+      <option value="">Все категории</option>
+    </select>
+    <button type="button" id="allTab" class="primary" onclick="switchTab('all')">Все рецепты</button>
+    <button type="button" id="favoritesTab" class="soft" onclick="switchTab('favorites')">♡ Избранное</button>
+    <button class="primary" onclick="newRecipe()">＋ Новый рецепт</button>
+    <span class="status" id="health">Проверяем сервер…</span>
+  </div>
+
+  <section id="recipes" class="grid">
+    <div class="empty">Загружаем рецепты… 🐾</div>
+  </section>
+
+  <section class="panel hidden" id="editor">
+    <h2 id="editorTitle">Новый рецепт 🍰</h2>
+
+    <form id="recipeForm">
+      <div class="formgrid">
+        <input name="name" placeholder="Название рецепта" required>
+
+        <div class="rating-field">
+          <label>Оценка рецепта</label>
+          <div class="stars" role="radiogroup">
+            <button type="button" class="star" data-rating="1">★</button>
+            <button type="button" class="star" data-rating="2">★</button>
+            <button type="button" class="star" data-rating="3">★</button>
+            <button type="button" class="star" data-rating="4">★</button>
+            <button type="button" class="star" data-rating="5">★</button>
+          </div>
+          <input type="hidden" name="estimation" id="ratingValue" value="0">
+          <small id="ratingHint">Выберите от 1 до 5 звёзд</small>
+        </div>
+
+        <textarea class="wide" name="description"
+          rows="2" placeholder="Описание"></textarea>
+
+        <input name="source_url" type="url"
+          placeholder="Ссылка на источник">
+
+        <input name="user_id" type="hidden" value="1">
+
+        <select name="category_id" id="formCategory" required>
+          <option value="">Категория</option>
+        </select>
+      </div>
+
+      <p>
+        <button class="primary" type="submit">Сохранить</button>
+        <button type="button" class="soft" onclick="closeEditor()">Отмена</button>
+      </p>
+    </form>
+  </section>
+
+  <section class="panel hidden" id="details">
+    <h2 id="detailTitle">Шаги приготовления 🐾</h2>
+    <ol class="list" id="stepsList"></ol>
+
+    <form id="stepForm" class="formgrid">
+      <input type="hidden" name="recipe_id">
+      <input name="step_number" type="number" min="1"
+        placeholder="Номер шага" required>
+      <input class="wide" name="description"
+        placeholder="Описание шага" required>
+      <div class="wide">
+        <button class="primary">Добавить шаг</button>
+        <button type="button"
+          onclick="document.getElementById('details').classList.add('hidden')">
+          Закрыть
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>Активность 🐾</h2>
+    <button class="soft" onclick="loadActions()">Обновить действия</button>
+    <ul class="list" id="actionList">
+      <li>Нажмите «Обновить действия»</li>
+    </ul>
+  </section>
+</main>
+
+<div id="notice"></div>
+
+<script>
+const API = '';
+
+let recipes = [], categories = [], editingId = null;
+let favoriteIDs = new Set();
+let currentTab = 'all';
+
+const $ = id => document.getElementById(id);
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({
+  '&':'&amp;', '<':'&lt;', '>':'&gt;',
+  '"':'&quot;', "'":'&#39;'
+}[c]));
+
+function notice(text) {
+  const n = $('notice');
+  n.textContent = text;
+  n.style.display = 'block';
+  setTimeout(() => n.style.display = 'none', 2600);
+}
+
+async function request(path, options = {}) {
+  const res = await fetch(API + path, options);
+
+  if (!res.ok) {
+    let msg = `Ошибка ${res.status}`;
+    try {
+      const d = await res.json();
+      msg = d.error || msg;
+    } catch {}
+    throw Error(msg);
+  }
+
+  return res.status === 204 ? null : res.json();
+}
+
+async function init() {
+  try {
+    const h = await request('/health');
+    $('health').textContent =
+      h.status === 'ok' ? '● Сервер доступен' : 'Сервер отвечает';
+
+    categories = await request('/categories');
+
+    $('category').innerHTML =
+      '<option value="">Все категории</option>' +
+      categories.map(c =>
+        `<option value="${c.id}">${esc(c.name)}</option>`
+      ).join('');
+
+    $('formCategory').innerHTML =
+      '<option value="">Категория</option>' +
+      categories.map(c =>
+        `<option value="${c.id}">${esc(c.name)}</option>`
+      ).join('');
+
+    await loadRecipes();
+    await loadActions();
+
+  } catch(e) {
+    $('health').textContent = '● Нет соединения';
+    notice(e.message);
+  }
+}
+
+async function loadRecipes() {
+  try {
+    const cat = $('category').value;
+
+    recipes = await request('/recipes' +
+      (cat ? '?category_id=' + encodeURIComponent(cat) : ''));
+
+    renderRecipes();
+
+  } catch(e) {
+    $('recipes').innerHTML =
+      `<div class="empty">${esc(e.message)}</div>`;
+  }
+}
+
+function switchTab(tab) {
+  currentTab = tab;
+  $('allTab').classList.toggle('primary', tab === 'all');
+  $('allTab').classList.toggle('soft', tab !== 'all');
+  $('favoritesTab').classList.toggle('primary', tab === 'favorites');
+  $('favoritesTab').classList.toggle('soft', tab !== 'favorites');
+  renderRecipes();
+}
+
+function renderRecipes() {
+  const q = $('search').value.toLowerCase();
+
+  const data = recipes.filter(r =>
+    (r.name + ' ' + r.description).toLowerCase().includes(q) &&
+    (currentTab === 'all' || favoriteIDs.has(Number(r.id)))
+  );
+
+  $('recipes').innerHTML = data.length ? data.map(r => {
+    const isFavorite = favoriteIDs.has(Number(r.id));
+    return `
+    <article class="recipe">
+      <h3>🐱 ${esc(r.name)}</h3>
+      <p>${esc(r.description)}</p>
+
+      <div class="meta">
+        ♡ Оценка: ${esc(r.estimation)} ·
+        Категория: ${esc(categories.find(c =>
+          c.id === r.category_id)?.name || r.category_id)}
+      </div>
+
+      ${r.source_url ?
+        `<p><a href="${esc(r.source_url)}"
+        target="_blank" rel="noopener">Источник ↗</a></p>` : ''}
+
+      <div class="actions">
+        <button class="soft" onclick="showSteps(${r.id})">Шаги</button>
+        <button onclick="editRecipe(${r.id})">Изменить</button>
+        <button class="${isFavorite ? 'primary' : ''}" onclick="addAction(${r.id},3)">${isFavorite ? '♥ Убрать из избранного' : '♡ В избранное'}</button>
+        <button class="danger" onclick="deleteRecipe(${r.id})">Удалить</button>
+      </div>
+    </article>
+  `}).join('') :
+  (currentTab === 'favorites'
+    ? '<div class="empty">В избранном пока нет рецептов ♡</div>'
+    : '<div class="empty">Пока здесь пусто 🐾</div>');
+}
+
+// Рейтинг звёздами
+function setRating(value) {
+  $('ratingValue').value = value;
+
+  document.querySelectorAll('.stars .star').forEach(star => {
+    const active = Number(star.dataset.rating) <= value;
+    star.classList.toggle('active', active);
+    star.setAttribute('aria-checked',
+      Number(star.dataset.rating) === value ? 'true' : 'false');
+  });
+
+  $('ratingHint').textContent = value ?
+    `${value} из 5 звёзд` : 'Выберите от 1 до 5 звёзд';
+}
+
+document.querySelectorAll('.stars .star').forEach(star => {
+  star.addEventListener('click', () =>
+    setRating(Number(star.dataset.rating))
+  );
+});
+
+function newRecipe() {
+  editingId = null;
+  $('recipeForm').reset();
+  setRating(0);
+  $('editorTitle').textContent = 'Новый рецепт 🍰';
+  $('editor').classList.remove('hidden');
+}
+
+function closeEditor() {
+  $('editor').classList.add('hidden');
+}
+
+function editRecipe(id) {
+  const r = recipes.find(x => x.id === id);
+  if (!r) return;
+
+  editingId = id;
+  const f = $('recipeForm');
+
+  for (const k of [
+    'name', 'description', 'source_url', 'category_id'
+  ]) {
+    f.elements[k].value = r[k] ?? '';
+  }
+
+  setRating(Number(r.estimation) || 0);
+
+  $('editorTitle').textContent = 'Изменить рецепт ✏️';
+  $('editor').classList.remove('hidden');
+  $('editor').scrollIntoView({behavior:'smooth'});
+}
+
+$('recipeForm').addEventListener('submit', async e => {
+  e.preventDefault();
+
+  const f = new FormData(e.target);
+  const body = {};
+
+  for (const k of ['name', 'description', 'source_url']) {
+    body[k] = f.get(k);
+  }
+
+  body.estimation = Number(f.get('estimation'));
+
+  if (body.estimation < 1 || body.estimation > 5) {
+    notice('Поставьте оценку от 1 до 5 звёзд');
+    return;
+  }
+
+  body.user_id = Number(f.get('user_id'));
+  body.category_id = Number(f.get('category_id'));
+
+  try {
+    await request(
+      editingId ? `/recipes/${editingId}` : '/recipes',
+      {
+        method: editingId ? 'PUT' : 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify(body)
+      }
+    );
+
+    closeEditor();
+    await loadRecipes();
+    notice('Рецепт сохранён 🐾');
+
+  } catch(err) {
+    notice(err.message);
+  }
+});
+
+async function deleteRecipe(id) {
+  if (!confirm('Удалить этот рецепт?')) return;
+
+  try {
+    await request('/recipes/' + id, {method:'DELETE'});
+    await loadRecipes();
+    notice('Рецепт удалён');
+  } catch(e) {
+    notice(e.message);
+  }
+}
+
+async function addAction(id, type) {
+  try {
+    if (type === 3 && favoriteIDs.has(Number(id))) {
+      await request('/actions/recipe/' + id, {method:'DELETE'});
+      notice('Рецепт удалён из избранного');
+    } else {
+      await request('/actions', {
+        method:'POST',
+        headers:{'Content-Type':'application/x-www-form-urlencoded'},
+        body:new URLSearchParams({
+          recipe_id:id,
+          action_type:type
+        })
+      });
+      notice('Добавлено в избранное ♡');
+    }
+
+    await loadActions();
+  } catch(e) {
+    notice(e.message);
+  }
+}
+
+async function loadActions() {
+  try {
+    const list = await request('/actions');
+    favoriteIDs = new Set(list.filter(a => Number(a.action_type) === 3).map(a => Number(a.recipe_id)));
+    renderRecipes();
+
+    $('actionList').innerHTML = list.length ?
+      list.map(a => `
+        <li>Рецепт #${a.recipe_id} ·
+        действие ${a.action_type} ·
+        ${esc(a.created_at || '')}</li>
+      `).join('') :
+      '<li>Пока нет действий.</li>';
+
+  } catch(e) {
+    notice(e.message);
+  }
+}
+
+async function showSteps(id) {
+  $('details').classList.remove('hidden');
+  $('detailTitle').textContent = `Шаги рецепта #${id} 🐾`;
+
+  $('stepForm').elements.recipe_id.value = id;
+  $('stepForm').elements.step_number.value = '';
+  $('stepForm').elements.description.value = '';
+
+  $('details').scrollIntoView({behavior:'smooth'});
+
+  try {
+    const list = await request('/steps?recipe_id=' + id);
+
+    $('stepsList').innerHTML = list.length ?
+      list.map(s => `<li>${esc(s.description)}</li>`).join('') :
+      '<li>Шагов пока нет — добавьте первый!</li>';
+
+  } catch(e) {
+    $('stepsList').innerHTML = `<li>${esc(e.message)}</li>`;
+  }
+}
+
+$('stepForm').addEventListener('submit', async e => {
+  e.preventDefault();
+
+  const f = new FormData(e.target);
+
+  const body = {
+    recipe_id:Number(f.get('recipe_id')),
+    step_number:Number(f.get('step_number')),
+    description:f.get('description')
+  };
+
+  try {
+    await request('/steps', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(body)
+    });
+
+    await showSteps(body.recipe_id);
+    notice('Шаг добавлен');
+
+  } catch(err) {
+    notice(err.message);
+  }
+});
+
+$('category').addEventListener('change', loadRecipes);
+$('search').addEventListener('input', renderRecipes);
+
+init();
+</script>
+</body>
+</html>
